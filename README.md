@@ -19,7 +19,7 @@ py -m venv .venv
 3) Команда для запуска сервера (из директории /backend):
 
 ```powershell
-.\.venv\Scripts\python.exe manage.py runserver
+.\.venv\Scripts\python.exe main.py runserver
 ```
 
 Запуск frontend:
