@@ -1,10 +1,12 @@
 ﻿Дла запуска необходимо установить:
 - Node.js
-- python
+- python 3.15
 
 При запуске frontend может появиться ошибка прав доступа, в PowerShell следует выполнить:
 
+```powershell
 Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
 
 Команда для запуска сервера (из директории /backend):
 
@@ -16,4 +18,6 @@ Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 
 Команда для запуска клиентской части (из директории /frontend):
 
-`npm run dev`
+```powershell
+npm run dev
+```
