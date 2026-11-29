@@ -22,8 +22,8 @@ DEBUG = False
 ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
 
 
-ROOT_URLCONF = 'backend.urls'
-WSGI_APPLICATION = 'backend.wsgi.application'
+ROOT_URLCONF = 'WebApi.urls'
+WSGI_APPLICATION = 'WebApi.wsgi.application'
 
 
 # Internationalization
