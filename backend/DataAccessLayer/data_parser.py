@@ -51,20 +51,21 @@ class DataParser:
             self._get_training_data()[SERIES_COLUMNS].drop_duplicates().itertuples(index=False, name=None)
         )
 
-    # Получение данных из датасета за указанный интервал в неделях.
-    def get_history(self, region, product_type, weeks=12):
-        if weeks < 1:
+    def get_history(self, region, product_type, weeks=None):
+        """Возвращает всю доступную историю пары или указанное число последних недель."""
+        if weeks is not None and weeks < 1:
             raise ValueError("Количество недель должно быть положительным.")
 
         df = self._get_training_data()
+        history = df.loc[(df["region"] == region) & (df["type"] == product_type)]
 
-        # Выбирает последние weeks записей для указанного региона и типа товара.
-        history = df.loc[
-            (df["region"] == region) & (df["type"] == product_type)
-        ].tail(weeks)
+        if history.empty:
+            raise ValueError(f"Для пары {region}/{product_type} нет данных.")
 
-        if len(history) != weeks or not history[DATE_COLUMN].diff().iloc[1:].eq(WEEK).all():
-            raise ValueError(f"Для пары {region}/{product_type} требуется история за {weeks} недель подряд.")
+        if weeks is not None:
+            history = history.tail(weeks)
+            if len(history) != weeks or not history[DATE_COLUMN].diff().iloc[1:].eq(WEEK).all():
+                raise ValueError(f"Для пары {region}/{product_type} требуется история за {weeks} недель подряд.")
 
         return history.reset_index(drop=True)
 
