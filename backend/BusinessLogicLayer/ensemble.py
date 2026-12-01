@@ -1,40 +1,68 @@
+from threading import Lock
+
 import numpy as np
-from neural_network import NeuralNetwork, X, convert_text_to_vector, output_amount, topics, y
+from pandas import Timestamp
+
+from DataAccessLayer.data_parser import DATE_COLUMN, WEEK, DataParser
+from BusinessLogicLayer.neural_network import (
+    DEMAND_LEVELS,
+    NeuralNetwork,
+    convert_history_to_vector,
+    output_amount,
+    prepare_training_data,
+)
 
 
 class Ensemble:
-    def __init__(self):
-        pass
+    _training_data = None
+    _trained_models = {}
+    _model_lock = Lock()
 
-    def _create_models(self, seed_offset=0):
+    def __init__(self):
+        self.data_parser = DataParser()
+
+    def _get_trained_models(self, train_models, seed_offset=0):
+        with self._model_lock:
+            if seed_offset not in Ensemble._trained_models:
+                if Ensemble._training_data is None:
+                    Ensemble._training_data = prepare_training_data(self.data_parser.get_dataframe())
+
+                train_x, train_y = Ensemble._training_data
+                models = self._create_models(train_x.shape[1], seed_offset)
+                weights = train_models(models, train_x, train_y)
+                Ensemble._trained_models[seed_offset] = models, weights
+
+            return Ensemble._trained_models[seed_offset]
+
+    def _create_models(self, input_size, seed_offset=0):
         hidden_sizes = [4, 5, 6, 7, 8, 9, 10]
         models = []
 
         for index, hidden_size in enumerate(hidden_sizes):
             np.random.seed(seed_offset + index + 1)
-            models.append(NeuralNetwork(input_size=X.shape[1], hidden_size=hidden_size, output_size=output_amount))
+            models.append(NeuralNetwork(input_size=input_size, hidden_size=hidden_size, output_size=output_amount))
 
         return models
 
-    def _train_models(self, models):
+    def _train_models(self, models, train_x, train_y):
         for model in models:
-            self._train_model(model, X, y)
+            self._train_model(model, train_x, train_y)
 
-    def _train_model(self, model, train_x, train_y, learning_rate=0.2, epoch_amount=1200):
+    def _train_model(self, model, train_x, train_y, learning_rate=0.001, epoch_amount=1200):
         for _ in range(epoch_amount):
             model.forward(train_x)
             model.backward(train_y, learning_rate)
 
-    def _train_bagging_models(self, models):
-        row_amount = len(X)
+    def _train_bagging_models(self, models, train_x, train_y):
+        row_amount = len(train_x)
 
         for index, model in enumerate(models):
             rng = np.random.default_rng(index + 1)
             sample_indexes = rng.choice(row_amount, size=row_amount, replace=True)
-            self._train_model(model, X[sample_indexes], y[sample_indexes])
+            self._train_model(model, train_x[sample_indexes], train_y[sample_indexes])
 
-    def _train_boosting_models(self, models):
-        row_amount = len(X)
+    def _train_boosting_models(self, models, train_x, train_y):
+        row_amount = len(train_x)
         sample_weights = np.ones(row_amount) / row_amount
         model_weights = []
 
@@ -42,11 +70,11 @@ class Ensemble:
             rng = np.random.default_rng(index + 100)
             sample_indexes = rng.choice(row_amount, size=row_amount, replace=True, p=sample_weights)
 
-            self._train_model(model, X[sample_indexes], y[sample_indexes])
+            self._train_model(model, train_x[sample_indexes], train_y[sample_indexes])
 
-            predictions = model.forward(X)
+            predictions = model.forward(train_x)
             predicted_indexes = np.argmax(predictions, axis=1)
-            true_indexes = np.argmax(y, axis=1)
+            true_indexes = np.argmax(train_y, axis=1)
             mistakes = predicted_indexes != true_indexes
             weighted_error = np.sum(sample_weights[mistakes])
             weighted_error = np.clip(weighted_error, 1e-8, 1 - 1e-8)
@@ -59,69 +87,63 @@ class Ensemble:
 
         return model_weights
 
-    def _get_model_predictions(self, text, models):
-        test_vector = self._convert_text_to_vector(text).reshape(1, -1)
-        predictions = []
+    def _get_model_predictions(self, history, models, region, product_type, forecast_date):
+        if region is not None and not history["region"].eq(region).all():
+            raise ValueError("История продаж содержит записи другого региона.")
+        if product_type is not None and not history["type"].eq(product_type).all():
+            raise ValueError("История продаж содержит записи другого типа авокадо.")
 
-        for model in models:
-            predictions.append(model.forward(test_vector)[0])
+        vector = convert_history_to_vector(history).reshape(1, -1)
+        if forecast_date is not None:
+            next_week = history[DATE_COLUMN].iloc[-1] + WEEK
+            if Timestamp(forecast_date) != next_week:
+                raise ValueError("Дата прогноза должна быть на неделю позже последней записи.")
+
+        predictions = []
+        with self._model_lock:
+            for model in models:
+                predictions.append(model.forward(vector)[0])
 
         return np.array(predictions)
 
-    def _convert_text_to_vector(self, text):
-        words = text.split()
-        expanded_words = []
+    def _get_demand_level(self, probabilities):
+        level_index = int(np.argmax(probabilities))
 
-        for word in words:
-            expanded_words.append(word)
+        return DEMAND_LEVELS[level_index], probabilities
 
-        expanded_text = " ".join(expanded_words)
-
-        return convert_text_to_vector(expanded_text)
-
-    def _get_topic_by_probabilities(self, probabilities):
-        topic_index = int(np.argmax(probabilities))
-
-        return topics[topic_index], probabilities
-
-    def average_ensemble(self, text):
-        models = self._create_models()
-        self._train_models(models)
-        predictions = self._get_model_predictions(text, models)
+    def average_ensemble(self, history, region=None, product_type=None, forecast_date=None):
+        models, _ = self._get_trained_models(self._train_models)
+        predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
         probabilities = np.mean(predictions, axis=0)
 
-        return self._get_topic_by_probabilities(probabilities)
+        return self._get_demand_level(probabilities)
 
-    def weighted_average_ensemble(self, text):
-        models = self._create_models()
-        self._train_models(models)
-        predictions = self._get_model_predictions(text, models)
+    def weighted_average_ensemble(self, history, region=None, product_type=None, forecast_date=None):
+        models, _ = self._get_trained_models(self._train_models)
+        predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
         weights = np.array([0.10, 0.11, 0.12, 0.14, 0.16, 0.18, 0.19])
         probabilities = np.average(predictions, axis=0, weights=weights)
 
-        return self._get_topic_by_probabilities(probabilities)
+        return self._get_demand_level(probabilities)
 
-    def bagging_ensemble(self, text):
-        models = self._create_models(seed_offset=100)
-        self._train_bagging_models(models)
-        predictions = self._get_model_predictions(text, models)
+    def bagging_ensemble(self, history, region=None, product_type=None, forecast_date=None):
+        models, _ = self._get_trained_models(self._train_bagging_models, seed_offset=100)
+        predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
         probabilities = np.mean(predictions, axis=0)
 
-        return self._get_topic_by_probabilities(probabilities)
+        return self._get_demand_level(probabilities)
 
-    def median_ensemble(self, text):
-        models = self._create_models()
-        self._train_models(models)
-        predictions = self._get_model_predictions(text, models)
+    def median_ensemble(self, history, region=None, product_type=None, forecast_date=None):
+        models, _ = self._get_trained_models(self._train_models)
+        predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
         probabilities = np.median(predictions, axis=0)
         probabilities = probabilities / np.sum(probabilities)
 
-        return self._get_topic_by_probabilities(probabilities)
+        return self._get_demand_level(probabilities)
 
-    def majority_vote_ensemble(self, text):
-        models = self._create_models()
-        self._train_models(models)
-        predictions = self._get_model_predictions(text, models)
+    def majority_vote_ensemble(self, history, region=None, product_type=None, forecast_date=None):
+        models, _ = self._get_trained_models(self._train_models)
+        predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
         predicted_indexes = np.argmax(predictions, axis=1)
         votes = np.zeros(output_amount)
 
@@ -130,12 +152,11 @@ class Ensemble:
 
         probabilities = votes / np.sum(votes)
 
-        return self._get_topic_by_probabilities(probabilities)
+        return self._get_demand_level(probabilities)
 
-    def confidence_vote_ensemble(self, text):
-        models = self._create_models()
-        self._train_models(models)
-        predictions = self._get_model_predictions(text, models)
+    def confidence_vote_ensemble(self, history, region=None, product_type=None, forecast_date=None):
+        models, _ = self._get_trained_models(self._train_models)
+        predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
         votes = np.zeros(output_amount)
 
         for prediction in predictions:
@@ -144,13 +165,14 @@ class Ensemble:
 
         probabilities = votes / np.sum(votes)
 
-        return self._get_topic_by_probabilities(probabilities)
+        return self._get_demand_level(probabilities)
 
-    def boosting_ensemble(self, text):
-        models = self._create_models(seed_offset=200)
-        model_weights = self._train_boosting_models(models)
-        predictions = self._get_model_predictions(text, models)
-        weights = np.array(model_weights)
+    def boosting_ensemble(self, history, region=None, product_type=None, forecast_date=None):
+        models, model_weights = self._get_trained_models(self._train_boosting_models, seed_offset=200)
+        predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
+        weights = np.maximum(model_weights, 0)
+        if not np.any(weights):
+            weights = None
         probabilities = np.average(predictions, axis=0, weights=weights)
 
-        return self._get_topic_by_probabilities(probabilities)
+        return self._get_demand_level(probabilities)

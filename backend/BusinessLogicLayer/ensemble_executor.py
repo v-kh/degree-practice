@@ -1,51 +1,52 @@
-from DataAccessLayer.data_parser import DATE_COLUMN, HISTORY_COLUMNS, TARGET_COLUMN, WEEK, DataParser
-from data_parser import DataParser
-from ensemble import Ensemble
-from neural_network import topics
+from DataAccessLayer.data_parser import DATE_COLUMN, TARGET_COLUMN, WEEK, DataParser
 
-# Вызывает и выполняет ансамблевые методы, возвращает результат их работы.
+from BusinessLogicLayer.ensemble import Ensemble
+from BusinessLogicLayer.neural_network import DEMAND_LEVELS
+
+
 class EnsembleExecutor:
     def __init__(self):
         self.data_parser = DataParser()
+        self.ensemble = Ensemble()
 
     # Выполняет расчет ансамблевых методов.
-    def execute(self, region, product_type, weeks=12):
+    def execute(self, region, product_type, weeks=None):
+        history = self.data_parser.get_history(region, product_type, weeks=weeks)
         forecast_date = history[DATE_COLUMN].iloc[-1] + WEEK
-        predicted_volume = float(_predict(
-            region=region,
-            product_type=product_type,
-            forecast_date=forecast_date,
-        ))
+        predictions = self._predict(history, region, product_type, forecast_date)
 
         return {
             "region": region,
             "product_type": product_type,
             "forecast_date": forecast_date.date().isoformat(),
-            "predicted_volume": predicted_volume,
             "last_week_volume": float(history[TARGET_COLUMN].iloc[-1]),
+            "predictions": predictions,
         }
 
     # Выполняет все ансамблевые методы и отображает их результат.
-    def _predict(self, region, product_type, forecast_date):
-        history = self.data_parser.get_history()
-
-        ensemble = Ensemble()
-
+    def _predict(self, history, region, product_type, forecast_date):
         ensemble_methods = [
-            ("Average ensemble", ensemble.average_ensemble),
-            ("Weighted average ensemble", ensemble.weighted_average_ensemble),
-            ("Bagging ensemble", ensemble.bagging_ensemble),
-            ("Median ensemble", ensemble.median_ensemble),
-            ("Majority vote ensemble", ensemble.majority_vote_ensemble),
-            ("Confidence vote ensemble", ensemble.confidence_vote_ensemble),
-            ("Boosting ensemble", ensemble.boosting_ensemble)
+            ("average", "Среднее", self.ensemble.average_ensemble),
+            ("weighted_average", "Взвешенное среднее", self.ensemble.weighted_average_ensemble),
+            ("bagging", "Бэггинг", self.ensemble.bagging_ensemble),
+            ("median", "Медиана", self.ensemble.median_ensemble),
+            ("majority_vote", "Голосование большинства", self.ensemble.majority_vote_ensemble),
+            ("confidence_vote", "Голосование с учётом уверенности", self.ensemble.confidence_vote_ensemble),
+            ("boosting", "Бустинг", self.ensemble.boosting_ensemble),
         ]
+        predictions = {}
 
-        for method_name, method in ensemble_methods:
-            demand_level, probabilities = method(history, region, product_type, forecast_date)
+        for key, method_name, method in ensemble_methods:
+            demand_level, values = method(history, region, product_type, forecast_date)
+            probabilities = dict(zip(DEMAND_LEVELS, map(float, values)))
+            predictions[key] = {
+                "demand_level": demand_level,
+                "probabilities": probabilities,
+            }
 
             print(f"\n{method_name}")
             print(f"Предсказанный уровень спроса: {demand_level}")
+            for level, probability in probabilities.items():
+                print(f"{level}: {probability:.3f}")
 
-            for topic_name, probability in zip(topics, probabilities):
-                print(f"{topic_name}: {probability:.3f}")
+        return predictions
