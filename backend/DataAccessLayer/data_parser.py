@@ -32,6 +32,19 @@ class DataParser:
     def get_dataframe(self):
         return self._get_training_data().copy()
 
+    # Возвращает общую информацию о полученном датасете.
+    def get_dataset_info(self):
+        data_frame = self._get_training_data()
+        row_count, column_count = data_frame.shape
+        empty_cell_count = int(data_frame.replace(r"^\s*$", pandas.NA, regex=True).isna().sum().sum())
+
+        return {
+            "row_count": row_count,
+            "column_count": column_count,
+            "filled_cell_count": data_frame.size - empty_cell_count,
+            "empty_cell_count": empty_cell_count,
+        }
+
     # Получение данных из колонок, которые перечислены в SERIES_COLUMNS
     def get_available_series(self):
         return list(
