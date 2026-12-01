@@ -3,16 +3,15 @@ from data_parser import DataParser
 from ensemble import Ensemble
 from neural_network import topics
 
+# Вызывает и выполняет ансамблевые методы, возвращает результат их работы.
 class EnsembleExecutor:
     def __init__(self):
         self.data_parser = DataParser()
 
+    # Выполняет расчет ансамблевых методов.
     def execute(self, region, product_type, weeks=12):
-        """Прогнозирует объём продаж на неделю вперёд обученной моделью."""
-        history = self.data_parser.get_history(region, product_type, weeks)
         forecast_date = history[DATE_COLUMN].iloc[-1] + WEEK
         predicted_volume = float(_predict(
-            history=history[HISTORY_COLUMNS],
             region=region,
             product_type=product_type,
             forecast_date=forecast_date,
