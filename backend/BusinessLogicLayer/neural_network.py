@@ -9,29 +9,27 @@ output_amount = len(DEMAND_LEVELS)
 
 
 def convert_history_to_vector(history):
-    """Преобразует историю, упорядоченную по дате, в числовой вектор."""
-    values = history[HISTORY_COLUMNS].to_numpy(dtype=float)
-    return np.log1p(values).ravel()
+    """Кодирует всю историю фиксированным числом признаков."""
+    if history.empty:
+        raise ValueError("История продаж пуста.")
+
+    values = np.log1p(history[HISTORY_COLUMNS].to_numpy(dtype=float))
+    return np.concatenate((values.mean(axis=0), values.std(axis=0), values[-1]))
 
 
-def prepare_training_data(data_frame, validation_start, weeks=12):
-    """Возвращает признаки и метки только для недель до начала валидации."""
-    if weeks < 1:
-        raise ValueError("Количество недель должно быть положительным.")
-
-    training_data = data_frame.loc[data_frame[DATE_COLUMN] < validation_start]
+def prepare_training_data(data_frame):
+    """Для каждой целевой недели использует всю предшествующую историю пары."""
     vectors, labels = [], []
 
-    for _, series in training_data.groupby(SERIES_COLUMNS):
+    for _, series in data_frame.groupby(SERIES_COLUMNS):
         series = series.sort_values(DATE_COLUMN)
-        thresholds = np.quantile(series[TARGET_COLUMN], [1 / 3, 2 / 3])
-        runs = series[DATE_COLUMN].diff().ne(WEEK).cumsum()
+        targets = series[TARGET_COLUMN].to_numpy()
+        thresholds = np.quantile(targets, [1 / 3, 2 / 3])
+        follows_previous_week = series[DATE_COLUMN].diff().eq(WEEK).to_numpy()
 
-        for _, run in series.groupby(runs):
-            target_volumes = run[TARGET_COLUMN].to_numpy()
-            for index in range(weeks, len(run)):
-                vectors.append(convert_history_to_vector(run.iloc[index - weeks:index]))
-                labels.append(np.searchsorted(thresholds, target_volumes[index]))
+        for index in np.flatnonzero(follows_previous_week):
+            vectors.append(convert_history_to_vector(series.iloc[:index]))
+            labels.append(np.searchsorted(thresholds, targets[index]))
 
     if not vectors:
         raise ValueError("Недостаточно последовательных недель для подготовки примеров.")
