@@ -12,33 +12,35 @@ from BusinessLogicLayer.neural_network import (
     prepare_training_data,
 )
 
+HIDDEN_SIZES = (4, 5, 6, 7, 8, 9, 10)
+TRAINING_MODEL_COUNT = len(HIDDEN_SIZES) * 3
+
 
 class Ensemble:
-    _training_data = None
-    _trained_models = {}
-    _model_lock = Lock()
-
-    def __init__(self):
-        self.data_parser = DataParser()
+    def __init__(self, data_parser=None, on_model_trained=None):
+        self.data_parser = data_parser if data_parser is not None else DataParser()
+        self.on_model_trained = on_model_trained
+        self._training_data = None
+        self._trained_models = {}
+        self._model_lock = Lock()
 
     def _get_trained_models(self, train_models, seed_offset=0):
         with self._model_lock:
-            if seed_offset not in Ensemble._trained_models:
-                if Ensemble._training_data is None:
-                    Ensemble._training_data = prepare_training_data(self.data_parser.get_dataframe())
+            if seed_offset not in self._trained_models:
+                if self._training_data is None:
+                    self._training_data = prepare_training_data(self.data_parser.get_dataframe())
 
-                train_x, train_y = Ensemble._training_data
+                train_x, train_y = self._training_data
                 models = self._create_models(train_x.shape[1], seed_offset)
                 weights = train_models(models, train_x, train_y)
-                Ensemble._trained_models[seed_offset] = models, weights
+                self._trained_models[seed_offset] = models, weights
 
-            return Ensemble._trained_models[seed_offset]
+            return self._trained_models[seed_offset]
 
     def _create_models(self, input_size, seed_offset=0):
-        hidden_sizes = [4, 5, 6, 7, 8, 9, 10]
         models = []
 
-        for index, hidden_size in enumerate(hidden_sizes):
+        for index, hidden_size in enumerate(HIDDEN_SIZES):
             np.random.seed(seed_offset + index + 1)
             models.append(NeuralNetwork(input_size=input_size, hidden_size=hidden_size, output_size=output_amount))
 
@@ -52,6 +54,8 @@ class Ensemble:
         for _ in range(epoch_amount):
             model.forward(train_x)
             model.backward(train_y, learning_rate)
+        if self.on_model_trained is not None:
+            self.on_model_trained()
 
     def _train_bagging_models(self, models, train_x, train_y):
         row_amount = len(train_x)

@@ -22,11 +22,11 @@ WEEK = pandas.Timedelta(weeks=1)
 
 # ООП класс для работы с датасетом. Обеспечивает доступ к данным и их преобразование в нужный формат.
 class DataParser:
-    _dataset_cache = None
-
-    # При создании объекта пармера задаем путь до датасета из константы.
-    def __init__(self):
-        self.dataset_path = DEFAULT_DATASET_PATH
+    def __init__(self, dataset_path=DEFAULT_DATASET_PATH, *, region=None, product_type=None):
+        self.dataset_path = dataset_path
+        self.region = region
+        self.product_type = product_type
+        self._dataset_cache = None
 
     # Публичный метод (геттер) для доступа в данным датасета. Возвращает копию данных для защиты оригинальных данных от изменений.
     def get_dataframe(self):
@@ -72,7 +72,7 @@ class DataParser:
     # Приватный метод чтения датасета и заполнения уэша.
     def _read_dataframe(self):
         # Читаем датасет в DataFrame, разворачиваем списки в константах и получаем полный список нужных названий столбцов.
-        data_frame = pandas.read_csv(self.dataset_path)
+        data_frame = pandas.read_csv(self.dataset_path, dtype={column: "string" for column in SERIES_COLUMNS})
         columns = [*SERIES_COLUMNS, DATE_COLUMN, *HISTORY_COLUMNS]
         # Проверка соответствия списку колонок в конфигурации констант и в самом файле датасета.
         missing = set(columns).difference(data_frame.columns)
@@ -80,6 +80,9 @@ class DataParser:
         #  Если есть несовпадения, отображаем ошибку.
         if missing:
             raise ValueError(f"В CSV отсутствуют обязательные столбцы: {', '.join(sorted(missing))}")
+
+        for column in SERIES_COLUMNS:
+            data_frame[column] = data_frame[column].str.strip().replace("", pandas.NA)
 
         # Форматирование дат.
         data_frame[DATE_COLUMN] = pandas.to_datetime(data_frame[DATE_COLUMN], format="%Y-%m-%d")
@@ -98,7 +101,12 @@ class DataParser:
 
     # Метод получения данных в DataFrame. Если кэш не пустой - берем из кэша. Если пустой (первый запуск), читаем файл датасета для заполнения кэша.
     def _get_training_data(self):
-        if DataParser._dataset_cache is None:
-            DataParser._dataset_cache = self._read_dataframe()
+        if self._dataset_cache is None:
+            frame = self._read_dataframe()
+            if self.region is not None:
+                frame = frame.loc[frame["region"] == self.region]
+            if self.product_type is not None:
+                frame = frame.loc[frame["type"] == self.product_type]
+            self._dataset_cache = frame
 
-        return DataParser._dataset_cache
+        return self._dataset_cache
