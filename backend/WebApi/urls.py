@@ -22,6 +22,7 @@ from DataAccessLayer.data_parser import (
 )
 
 
+# Константы конфигурации приложения и переменные, хранящие объекты работы приложения.
 DATASETS_DIR = Path(DEFAULT_DATASET_PATH).parent
 DATASET_ERRORS = (ValueError, TypeError, OverflowError)
 _lock = Lock()
