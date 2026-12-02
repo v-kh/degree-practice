@@ -31,6 +31,7 @@ const methods: Record<string, string> = {
   boosting: 'Бустинг',
 }
 
+// Показывает сообщение API, а при сбое связи предлагает повторить запрос.
 function errorText(error: unknown) {
   return error instanceof ApiError ? error.message : 'Не удалось связаться с API. Проверьте подключение и повторите попытку.'
 }
@@ -45,6 +46,7 @@ function options(values: string[]) {
   return [...new Set(values)].sort((first, second) => first.localeCompare(second, 'ru'))
 }
 
+// Загружает сведения о выбранном датасете и отменяет запрос при смене выбора или обновлении.
 function useDataset(id: string, revision: number) {
   const [result, setResult] = useState<{ id: string; revision: number; details?: DatasetDetails; error?: string }>()
   useEffect(() => {
@@ -76,6 +78,7 @@ function SelectField({ label, value, onChange, disabled, children }: {
   )
 }
 
+// Показывает состояние задачи и рассчитывает прогресс по числу обученных моделей.
 function TrainingProgress({ job, name, error }: { job: TrainingJob | null; name?: string; error?: string }) {
   const progress = job?.total_models ? job.completed_models / job.total_models : 0
   const status = job ? { running: 'В процессе', succeeded: 'Завершено', failed: 'Ошибка' }[job.status] : 'Ожидание'
@@ -105,6 +108,7 @@ function TrainingProgress({ job, name, error }: { job: TrainingJob | null; name?
   )
 }
 
+// Показывает дату прогноза, данные серии и вероятности спроса по методам ансамбля.
 function ForecastResults({ result }: { result: Prediction }) {
   return (
     <div className="forecast-results">
@@ -140,6 +144,7 @@ function ForecastResults({ result }: { result: Prediction }) {
   )
 }
 
+// Открывает подтверждение удаления и предупреждает о сбросе активной модели.
 function DeleteConfirmation({ target, busy, error, onCancel, onDelete }: {
   target: { dataset?: Dataset; count: number; clearsModel: boolean }
   busy: boolean
@@ -168,6 +173,7 @@ function DeleteConfirmation({ target, busy, error, onCancel, onDelete }: {
   )
 }
 
+// Собирает панель и хранит общее состояние датасетов, обучения и прогноза.
 export default function Main() {
   const [section, setSection] = useState(window.location.hash.slice(1) || 'overview')
   const [inventory, setInventory] = useState(initialInventory)
@@ -188,6 +194,7 @@ export default function Main() {
   const refreshId = useRef(0)
   const latestAction = useRef(0)
 
+  // Параллельно запрашивает состояние API, список и текущий датасет, отбрасывая устаревшие ответы.
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const requestId = ++refreshId.current
     const actionId = latestAction.current
@@ -218,6 +225,8 @@ export default function Main() {
     if (!runningId) return
     const controller = new AbortController()
     let timeout: number
+
+    // Опрашивает статус задачи и обновляет данные панели после завершения обучения.
     async function poll(id: string) {
       try {
         const next = await api.job(id, controller.signal)
@@ -270,6 +279,7 @@ export default function Main() {
   const busy = pending !== null
   const canWrite = connection === 'online' && !busy
 
+  // При выборе датасета сбрасывает регион и тип товара.
   function selectDataset(id: string) {
     setSelection({ id, region: '', product: '' })
   }
@@ -279,11 +289,13 @@ export default function Main() {
     window.location.assign('#training')
   }
 
+  // Готовит подтверждение и определяет, будет ли удален датасет активной модели.
   function requestDelete(dataset?: Dataset) {
     setDeleteError('')
     setConfirmation({ dataset, count: datasets.length, clearsModel: Boolean(activeId && (!dataset || activeId === dataset.dataset_id)) })
   }
 
+  // Загружает выбранный CSV и подставляет его в форму обучения.
   async function upload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
@@ -303,6 +315,7 @@ export default function Main() {
     }
   }
 
+  // Удаляет подтвержденные файлы и очищает прогноз при сбросе активной модели.
   async function remove() {
     if (!confirmation) return
     setPending('delete')
@@ -323,6 +336,7 @@ export default function Main() {
     }
   }
 
+  // Запускает обучение с выбранными фильтрами и сохраняет задачу для опроса статуса.
   async function train(datasetId: string, chosenRegion?: string, chosenProduct?: string) {
     setPending('train')
     setNotice(null)
@@ -339,6 +353,7 @@ export default function Main() {
     }
   }
 
+  // Запрашивает прогноз для выбранной серии и связывает результат с активной моделью.
   async function predict(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!activeModel || !forecastRegion || !forecastProduct) return
