@@ -4,6 +4,7 @@ from BusinessLogicLayer.neural_network import DEMAND_LEVELS
 
 
 class EnsembleExecutor:
+    # Передает ансамблю тот же парсер, из которого берется история для прогноза.
     def __init__(self, data_parser=None, on_model_trained=None):
         self.data_parser = data_parser if data_parser is not None else DataParser()
         self.ensemble = Ensemble(self.data_parser, on_model_trained)

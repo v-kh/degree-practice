@@ -17,6 +17,7 @@ TRAINING_MODEL_COUNT = len(HIDDEN_SIZES) * 3
 
 
 class Ensemble:
+    # Создает отдельный кэш обучающих данных и моделей для этого ансамбля.
     def __init__(self, data_parser=None, on_model_trained=None):
         self.data_parser = data_parser if data_parser is not None else DataParser()
         self.on_model_trained = on_model_trained
@@ -24,6 +25,7 @@ class Ensemble:
         self._trained_models = {}
         self._model_lock = Lock()
 
+    # Обучает нужную группу моделей при первом обращении и сохраняет ее для следующих прогнозов.
     def _get_trained_models(self, train_models, seed_offset=0):
         with self._model_lock:
             if seed_offset not in self._trained_models:
@@ -37,6 +39,7 @@ class Ensemble:
 
             return self._trained_models[seed_offset]
 
+    # Создает сети с разным размером скрытого слоя и задает начальное значение генератора для каждой.
     def _create_models(self, input_size, seed_offset=0):
         models = []
 
@@ -50,6 +53,7 @@ class Ensemble:
         for model in models:
             self._train_model(model, train_x, train_y)
 
+    # Выполняет прямой и обратный проходы на каждой эпохе, затем сообщает о готовности модели.
     def _train_model(self, model, train_x, train_y, learning_rate=0.001, epoch_amount=1200):
         for _ in range(epoch_amount):
             model.forward(train_x)
@@ -57,6 +61,7 @@ class Ensemble:
         if self.on_model_trained is not None:
             self.on_model_trained()
 
+    # Для каждой сети собирает случайную выборку с возвращением и обучает сеть на ней.
     def _train_bagging_models(self, models, train_x, train_y):
         row_amount = len(train_x)
 
@@ -65,6 +70,7 @@ class Ensemble:
             sample_indexes = rng.choice(row_amount, size=row_amount, replace=True)
             self._train_model(model, train_x[sample_indexes], train_y[sample_indexes])
 
+    # Обучает модели по очереди. По ошибке каждой модели рассчитывает ее вес и меняет веса примеров.
     def _train_boosting_models(self, models, train_x, train_y):
         row_amount = len(train_x)
         sample_weights = np.ones(row_amount) / row_amount
@@ -91,6 +97,7 @@ class Ensemble:
 
         return model_weights
 
+    # Проверяет параметры прогноза и получает вероятности уровней спроса от каждой сети.
     def _get_model_predictions(self, history, models, region, product_type, forecast_date):
         if region is not None and not history["region"].eq(region).all():
             raise ValueError("История продаж содержит записи другого региона.")
@@ -115,6 +122,7 @@ class Ensemble:
 
         return DEMAND_LEVELS[level_index], probabilities
 
+    # Усредняет вероятности всех моделей с одинаковым весом.
     def average_ensemble(self, history, region=None, product_type=None, forecast_date=None):
         models, _ = self._get_trained_models(self._train_models)
         predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
@@ -122,6 +130,7 @@ class Ensemble:
 
         return self._get_demand_level(probabilities)
 
+    # Усредняет прогнозы моделей с заранее заданными весами.
     def weighted_average_ensemble(self, history, region=None, product_type=None, forecast_date=None):
         models, _ = self._get_trained_models(self._train_models)
         predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
@@ -130,6 +139,7 @@ class Ensemble:
 
         return self._get_demand_level(probabilities)
 
+    # Усредняет прогнозы моделей, которые обучались на разных случайных выборках.
     def bagging_ensemble(self, history, region=None, product_type=None, forecast_date=None):
         models, _ = self._get_trained_models(self._train_bagging_models, seed_offset=100)
         predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
@@ -137,6 +147,7 @@ class Ensemble:
 
         return self._get_demand_level(probabilities)
 
+    # Берет медиану по каждому уровню спроса и нормирует результат до суммы в единицу.
     def median_ensemble(self, history, region=None, product_type=None, forecast_date=None):
         models, _ = self._get_trained_models(self._train_models)
         predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
@@ -145,6 +156,7 @@ class Ensemble:
 
         return self._get_demand_level(probabilities)
 
+    # Каждая модель голосует за наиболее вероятный уровень. Доля голосов определяет итоговую вероятность.
     def majority_vote_ensemble(self, history, region=None, product_type=None, forecast_date=None):
         models, _ = self._get_trained_models(self._train_models)
         predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
@@ -158,6 +170,7 @@ class Ensemble:
 
         return self._get_demand_level(probabilities)
 
+    # Взвешивает голос каждой сети по ее уверенности в выбранном уровне спроса.
     def confidence_vote_ensemble(self, history, region=None, product_type=None, forecast_date=None):
         models, _ = self._get_trained_models(self._train_models)
         predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)
@@ -171,6 +184,7 @@ class Ensemble:
 
         return self._get_demand_level(probabilities)
 
+    # Учитывает положительные веса моделей бустинга. Если таких весов нет, берет обычное среднее.
     def boosting_ensemble(self, history, region=None, product_type=None, forecast_date=None):
         models, model_weights = self._get_trained_models(self._train_boosting_models, seed_offset=200)
         predictions = self._get_model_predictions(history, models, region, product_type, forecast_date)

@@ -22,6 +22,7 @@ WEEK = pandas.Timedelta(weeks=1)
 
 # ООП класс для работы с датасетом. Обеспечивает доступ к данным и их преобразование в нужный формат.
 class DataParser:
+    # Сохраняет путь к CSV и фильтры. Данные читаются при первом обращении.
     def __init__(self, dataset_path=DEFAULT_DATASET_PATH, *, region=None, product_type=None):
         self.dataset_path = dataset_path
         self.region = region
@@ -51,6 +52,7 @@ class DataParser:
             self._get_training_data()[SERIES_COLUMNS].drop_duplicates().itertuples(index=False, name=None)
         )
 
+    # Если указано число недель, проверяет, что в конце истории нет пропусков.
     def get_history(self, region, product_type, weeks=None):
         """Возвращает всю доступную историю пары или указанное число последних недель."""
         if weeks is not None and weeks < 1:

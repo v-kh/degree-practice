@@ -31,6 +31,7 @@ _active_model = None
 _executor = None
 
 
+# Возвращает сводку по датасетам, сведения об активной модели и последней задаче обучения.
 @require_GET
 def list_datasets(request):
     with _lock:
@@ -50,6 +51,7 @@ def list_datasets(request):
         })
 
 
+# Проверяет загруженный CSV во временном файле и сохраняет его под новым идентификатором.
 @require_http_methods(["POST"])
 def save_dataset(request):
     with _lock:
@@ -82,6 +84,7 @@ def save_dataset(request):
         return JsonResponse({**_dataset_entry(file), **details}, status=201)
 
 
+# Возвращает сведения о выбранном датасете или удаляет его в зависимости от метода запроса.
 @require_http_methods(["GET", "DELETE"])
 def dataset_detail(request, dataset_id):
     with _lock:
@@ -96,12 +99,14 @@ def dataset_detail(request, dataset_id):
             return _error(error, 400)
 
 
+# Удаляет все датасеты, если обучение сейчас не выполняется.
 @require_http_methods(["DELETE"])
 def delete_dataset(request):
     with _lock:
         return _delete_datasets(_dataset_files())
 
 
+# Возвращает сводку по самому свежему CSV и идентификатор датасета активной модели.
 @require_GET
 def get_current_dataset(request):
     with _lock:
@@ -119,6 +124,7 @@ def get_current_dataset(request):
         })
 
 
+# Проверяет выбранные серии, создает задачу и запускает обучение в отдельном потоке.
 @require_http_methods(["POST"])
 def train(request):
     global _running_job
@@ -126,8 +132,10 @@ def train(request):
     try:
         payload = _json(request)
         dataset_id = payload.get("dataset_id")
+
         if not isinstance(dataset_id, str) or not dataset_id:
             raise ValueError("Укажите поле dataset_id.")
+
         region = _optional_filter(payload, "region")
         product_type = _optional_filter(payload, "product_type")
     except ValueError as error:
@@ -173,6 +181,7 @@ def train(request):
         return JsonResponse(job, status=202)
 
 
+# Возвращает состояние задачи по ее идентификатору и число готовых моделей.
 @require_GET
 def get_training_status(request, job_id):
     with _lock:
@@ -182,6 +191,7 @@ def get_training_status(request, job_id):
         return JsonResponse(job)
 
 
+# Передает активной модели регион и тип товара и возвращает прогноз по этой паре.
 @require_GET
 def get_predictions(request):
     region = request.GET.get("region", "").strip()
@@ -206,6 +216,7 @@ def _error(message, status):
     return JsonResponse({"error": str(message)}, status=status)
 
 
+# Читает тело запроса и проверяет, что оно содержит объект JSON.
 def _json(request):
     body = json.loads(request.body)
 
@@ -215,6 +226,7 @@ def _json(request):
     return body
 
 
+# Проверяет необязательный фильтр и убирает пробелы по краям значения.
 def _optional_filter(payload, field):
     value = payload.get(field)
     if value is not None:
@@ -225,6 +237,7 @@ def _optional_filter(payload, field):
     return None
 
 
+# Собирает обычные CSV-файлы и сортирует их по времени изменения, от новых к старым.
 def _dataset_files():
     files = (file for file in DATASETS_DIR.glob("*.csv") if file.is_file() and not file.is_symlink())
     return sorted(files, key=lambda file: (file.stat().st_mtime_ns, file.name), reverse=True)
@@ -238,6 +251,7 @@ def _metadata_path(file):
     return file.with_suffix(".csv.json")
 
 
+# Формирует сведения о файле. Если сохранено исходное имя, возвращает его.
 def _dataset_entry(file):
     name = file.name
     metadata = _metadata_path(file)
@@ -256,6 +270,7 @@ def _dataset_entry(file):
     }
 
 
+# Удаляет CSV и его метаданные. При удалении датасета активной модели сбрасывает модель.
 def _delete_datasets(files):
     global _active_model, _executor
 
@@ -270,6 +285,7 @@ def _delete_datasets(files):
     return JsonResponse({"deleted_files": len(files)})
 
 
+# Использует время изменения и размер файла, чтобы обновить кэш при изменении CSV.
 def _read_dataset_details(file):
     stat = file.stat()
     return _cached_dataset_details(file, stat.st_mtime_ns, stat.st_size)
@@ -280,6 +296,7 @@ def _cached_dataset_details(file, modified_ns, size):
     return _dataset_details(file)
 
 
+# Проверяет содержимое CSV, собирает сводку и отмечает серии, пригодные для обучения.
 def _dataset_details(file):
     frame = DataParser(file).get_dataframe()
     required = frame[[*SERIES_COLUMNS, DATE_COLUMN, *HISTORY_COLUMNS]]
@@ -309,6 +326,7 @@ def _dataset_details(file):
     }
 
 
+# Обучает ансамбль на выбранных данных и делает его активным после успешного завершения.
 def _train(job_id, dataset, region, product_type):
     global _running_job, _active_model, _executor
 
@@ -338,7 +356,6 @@ def _train(job_id, dataset, region, product_type):
 
 
 urlpatterns = [
-    path("hello", hello, name="hello"),
     path("api/datasets/", list_datasets),
     path("api/datasets/save/", save_dataset),
     path("api/datasets/delete", delete_dataset),

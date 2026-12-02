@@ -8,6 +8,7 @@ topics = DEMAND_LEVELS
 output_amount = len(DEMAND_LEVELS)
 
 
+# Собирает признаки из среднего, разброса и последней записи после логарифмирования значений.
 def convert_history_to_vector(history):
     """Кодирует всю историю фиксированным числом признаков."""
     if history.empty:
@@ -17,6 +18,7 @@ def convert_history_to_vector(history):
     return np.concatenate((values.mean(axis=0), values.std(axis=0), values[-1]))
 
 
+# Задает границы трех уровней спроса по квантилям каждой серии и собирает обучающие примеры.
 def prepare_training_data(data_frame):
     """Для каждой целевой недели использует всю предшествующую историю пары."""
     vectors, labels = [], []
@@ -37,20 +39,24 @@ def prepare_training_data(data_frame):
     return np.stack(vectors), np.eye(output_amount)[labels]
 
 
+# Перед вычислением экспонент вычитает максимум из каждой строки, чтобы избежать переполнения.
 def apply_softmax(x):
     exp_x = np.exp(x - np.max(x, axis=1, keepdims=True))
     return exp_x / np.sum(exp_x, axis=1, keepdims=True)
 
 class Layer:
+    # Задает небольшие случайные веса и нулевые смещения.
     def __init__(self, input_size, output_size):
         self.weight = np.random.randn(input_size, output_size) * 0.1
         self.bias = np.zeros((1, output_size))
 
+    # Сохраняет вход для обратного прохода и вычисляет выход слоя с учетом весов и смещений.
     def forward(self, x):
         self.x = x
 
         return x @ self.weight + self.bias
 
+    # Обновляет веса и смещения слоя и возвращает градиент для предыдущего слоя.
     def backward(self, gradient, lr):
         self.weight -= lr * self.x.T @ gradient
         self.bias -= lr * np.sum(gradient, axis=0, keepdims=True)
@@ -62,6 +68,7 @@ class NeuralNetwork:
         self.hidden_layer = Layer(input_size, hidden_size)
         self.output_layer = Layer(hidden_size, output_size)
 
+    # Пропускает данные через оба слоя и применяет softmax к выходным значениям.
     def forward(self, x):
         self.h = self.hidden_layer.forward(x)
         self.o = self.output_layer.forward(self.h)
@@ -69,6 +76,7 @@ class NeuralNetwork:
 
         return self.softmax_result
 
+    # Вычисляет градиент по прогнозу и целевым меткам, затем передает его через оба слоя.
     def backward(self, y, lr):
         grad = (self.softmax_result - y) / len(y)
         grad = self.output_layer.backward(grad, lr)
