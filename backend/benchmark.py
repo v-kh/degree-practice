@@ -22,11 +22,12 @@ from DataAccessLayer.data_parser import DATE_COLUMN, DEFAULT_DATASET_PATH, WEEK,
 
 PREDICTION_REPEATS = 50
 
-
+# Класс с методами для замера параметров обучения и работы нейросети.
 class Benchmark:
     def __init__(self, data_parser=None):
         self.data_parser = data_parser if data_parser is not None else DataParser()
 
+    # Позволяет замерить характеристики самой нейронной сети
     def benchmark_neural_network(self):
         train_x, train_y = prepare_training_data(self.data_parser.get_dataframe())
         print(f"\nОбучение одной сети на {len(train_x)} примерах", flush=True)
@@ -43,6 +44,7 @@ class Benchmark:
 
         return training_times
 
+    # Позволяет замерить характеристики ансамблевых моделей
     def benchmark_ensemble_algorithms(self, region, product_type):
         history = self.data_parser.get_history(region, product_type)
         forecast_date = history[DATE_COLUMN].iloc[-1] + WEEK
@@ -107,6 +109,7 @@ class Benchmark:
                 plt.close(figure)
                 print(f"График сохранён в {path}")
 
+    # Отображает результат замеров нейронной сети
     @staticmethod
     def plot_neural_network(training_times):
         figure, axis = plt.subplots(figsize=(8, 4.5), layout="constrained")
@@ -121,6 +124,7 @@ class Benchmark:
         axis.grid(True, alpha=0.3)
         return figure
 
+    # Отображает результат замеров ансамблевых методов
     @staticmethod
     def plot_ensembles(first_call_times, prediction_times):
         figure, (training_axis, prediction_axis) = plt.subplots(1, 2, figsize=(13, 5), layout="constrained")
