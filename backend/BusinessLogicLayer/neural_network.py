@@ -6,6 +6,8 @@ from DataAccessLayer.data_parser import DATE_COLUMN, HISTORY_COLUMNS, SERIES_COL
 DEMAND_LEVELS = ("низкий", "средний", "высокий")
 topics = DEMAND_LEVELS
 output_amount = len(DEMAND_LEVELS)
+LEARNING_RATE = 0.001
+EPOCH_COUNT = 1200
 
 
 # Собирает признаки из среднего, разброса и последней записи после логарифмирования значений.
@@ -82,3 +84,8 @@ class NeuralNetwork:
         grad = self.output_layer.backward(grad, lr)
 
         self.hidden_layer.backward(grad, lr)
+
+    def train(self, x, y, learning_rate=LEARNING_RATE, epoch_amount=EPOCH_COUNT):
+        for _ in range(epoch_amount):
+            self.forward(x)
+            self.backward(y, learning_rate)

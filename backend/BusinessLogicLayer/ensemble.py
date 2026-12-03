@@ -6,6 +6,8 @@ from pandas import Timestamp
 from DataAccessLayer.data_parser import DATE_COLUMN, WEEK, DataParser
 from BusinessLogicLayer.neural_network import (
     DEMAND_LEVELS,
+    EPOCH_COUNT,
+    LEARNING_RATE,
     NeuralNetwork,
     convert_history_to_vector,
     output_amount,
@@ -54,10 +56,8 @@ class Ensemble:
             self._train_model(model, train_x, train_y)
 
     # Выполняет прямой и обратный проходы на каждой эпохе, затем сообщает о готовности модели.
-    def _train_model(self, model, train_x, train_y, learning_rate=0.001, epoch_amount=1200):
-        for _ in range(epoch_amount):
-            model.forward(train_x)
-            model.backward(train_y, learning_rate)
+    def _train_model(self, model, train_x, train_y, learning_rate=LEARNING_RATE, epoch_amount=EPOCH_COUNT):
+        model.train(train_x, train_y, learning_rate, epoch_amount)
         if self.on_model_trained is not None:
             self.on_model_trained()
 
