@@ -28,6 +28,12 @@ py -m venv .venv
 .venv\Scripts\python.exe .\backend\benchmark.py --region Albany --product-type conventional --output-dir .\benchmark_results
 ```
 
+5) Запуск unit тестов:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s unit_tests -v
+```
+
 Запуск frontend:
 
 1) В первую очередь необходимо установить зависимости из package.json. В директории `frontend` необходимо выполнить:
