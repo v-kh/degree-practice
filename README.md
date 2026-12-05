@@ -22,6 +22,12 @@ py -m venv .venv
 .\.venv\Scripts\python.exe main.py runserver
 ```
 
+4) Запуск бенчмарков:
+
+```powershell
+.venv\Scripts\python.exe .\backend\benchmark.py --region Albany --product-type conventional --output-dir .\benchmark_results
+```
+
 Запуск frontend:
 
 1) В первую очередь необходимо установить зависимости из package.json. В директории `frontend` необходимо выполнить:
