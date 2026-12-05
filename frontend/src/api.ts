@@ -84,10 +84,6 @@ async function json<T>(url: string, options?: RequestInit): Promise<T> {
 const datasetPath = (id: string) => '/api/datasets/' + encodeURIComponent(id) + '/'
 
 export const api = {
-  async health(signal?: AbortSignal) {
-    const response = await fetch('/hello', { signal, cache: 'no-store' })
-    return response.ok && (await response.text()).trim() === 'Hello world!'
-  },
   inventory: (signal?: AbortSignal) => json<Inventory>('/api/datasets/', { signal }),
   async current(signal?: AbortSignal) {
     try {

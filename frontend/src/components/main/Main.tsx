@@ -194,13 +194,13 @@ export default function Main() {
   const refreshId = useRef(0)
   const latestAction = useRef(0)
 
-  // Параллельно запрашивает состояние API, список и текущий датасет, отбрасывая устаревшие ответы.
+  // Параллельно запрашивает список и текущий датасет, отбрасывая устаревшие ответы.
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const requestId = ++refreshId.current
     const actionId = latestAction.current
-    const [health, datasets, latest] = await Promise.allSettled([api.health(signal), api.inventory(signal), api.current(signal)])
+    const [datasets, latest] = await Promise.allSettled([api.inventory(signal), api.current(signal)])
     if (signal?.aborted || requestId !== refreshId.current) return
-    setConnection(health.status === 'fulfilled' && health.value ? 'online' : 'offline')
+    setConnection(datasets.status === 'fulfilled' ? 'online' : 'offline')
     setRefreshing(false)
     if (actionId !== latestAction.current) return
     if (datasets.status === 'fulfilled') setInventory(datasets.value)
